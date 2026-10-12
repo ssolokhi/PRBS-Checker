@@ -5,7 +5,7 @@ module data_serializer_tb ();
     localparam c_WAIT_FOR_SIGNALS_TO_SETTLE = 1;
 
     logic tb_clock = 1'b0;
-    always #5 tb_clock <= !tb_clock;
+    always #5 tb_clock = ~tb_clock;
     logic tb_reset = 1'b1;
 
     logic [c_N_LANES-1:0] tb_parallel_data;
@@ -34,7 +34,6 @@ module data_serializer_tb ();
         $dumpfile("data_serializer_tb.vcd");
         $dumpvars(0, data_serializer_tb);
 
-        @(posedge tb_clock);
         // check reset (active-low!) to default seed value
         cg_inst.stop(); // do not track transitions at reset
         tb_reset <= 1'b0;
