@@ -25,7 +25,8 @@ module cdc_fifo_tb ();
     logic tb_is_almost_empty;
 
 
-    logic tb_both_resets = tb_write_reset & tb_read_reset;
+    logic tb_both_resets_released;
+    assign tb_both_resets_released = tb_write_reset & tb_read_reset;
 
     cdc_fifo #(.c_WIDTH(c_WIDTH), .c_DEPTH(c_DEPTH)) UUT (
         .i_write_clock(tb_write_clock),
@@ -44,23 +45,47 @@ module cdc_fifo_tb ();
     );
 
     // check that first in comes first out
-    logic [c_WIDTH-1:0] q_expected_fifo_content [$:c_DEPTH];
+    logic [c_WIDTH-1:0] q_expected_fifo_content [$]; // unbounded to allow overflow checks
+    int unsigned stored_words = 0;
 
-    logic [c_DEPTH-1:0] stored_words = 'b0;
+    task automatic t_write_word(input logic [c_WIDTH-1:0] i_data);
+        while (tb_is_full) @(posedge tb_write_clock); // wait for space in FIFO
+        tb_write_data <= i_data;
+        tb_write_enable <= 1'b1;
+        @(posedge tb_write_clock);
+        tb_write_enable <= 1'b0;
+        q_expected_fifo_content.push_back(i_data);
+        stored_words++;
+    endtask
+
+    task automatic t_read_word();
+        logic [c_WIDTH-1:0] expected_data;
+        while (tb_is_empty) @(posedge tb_read_clock); // wait for data in FIFO
+        tb_read_enable <= 1'b1;
+        @(posedge tb_read_clock);
+        tb_read_enable <= 1'b0;
+        a_queue_not_empty: assert (q_expected_fifo_content.size() > 0)
+        else $error("%0t: DUT allowed reading, but model is empty", $time);
+        expected_data = q_expected_fifo_content.pop_front();
+        stored_words--;
+        @(posedge tb_read_clock);
+        a_data_order_respected: assert (tb_read_data == expected_data)
+        else $error("%0t: expected to read %h, got %h instead", $time, expected_data, tb_read_data);
+    endtask
     // check that full flag is raised when FIFO is filled
-    property p_full_flag_never_optimistic;
-        @(posedge tb_write_clock) disable iff (!tb_both_resets)
+    property p_no_overflow;
+        @(posedge tb_write_clock) disable iff (!tb_both_resets_released)
             (stored_words == c_DEPTH) |-> tb_is_full;
     endproperty
-    a_full_flag_never_optimistic: assert property (p_full_flag_never_optimistic)
+    a_no_overflow: assert property (p_no_overflow)
     else $error("%0t: FIFO did not report full flag after being filled", $time);
 
     // check that empty flag means FIFO is empty
-    property p_empty_flag_never_optimistic;
-        @(posedge tb_write_clock) disable iff (!tb_both_resets)
+    property p_no_underflow;
+        @(posedge tb_read_clock) disable iff (!tb_both_resets_released)
             !tb_is_empty |-> (stored_words > 0);
     endproperty
-    a_empty_flag_never_optimistic: assert property (p_empty_flag_never_optimistic)
+    a_no_underflow: assert property (p_no_underflow)
     else $error("%0t: FIFO did not report empty flag after being drained", $time);
 
     // check that user cannot write more words than c_DEPTH
@@ -82,6 +107,9 @@ module cdc_fifo_tb ();
         #c_WAIT_FOR_SIGNALS_TO_SETTLE;
         tb_write_reset <= 1'b1;
         @(posedge tb_write_clock);
+
+        for (int i = 0; i < c_DEPTH; ++i) t_write_word(c_WIDTH'(i));
+        repeat (c_DEPTH) t_read_word();
 
         $display("%0t: SUCCESS: all checks passed!", $time);
         $finish;
