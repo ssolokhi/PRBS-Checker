@@ -2,8 +2,9 @@
 
 module cdc_fifo_tb ();
     //write domain
+    parameter int c_WRITE_CLOCK_PERIOD = 10;
     logic tb_write_clock = 1'b0;
-    always #5 tb_write_clock = ~tb_write_clock;
+    always #(c_WRITE_CLOCK_PERIOD / 2) tb_write_clock = ~tb_write_clock;
     logic tb_write_reset = 1'b1;
     logic tb_write_enable = 1'b0;
     logic [c_WIDTH-1:0] tb_write_data;
@@ -11,8 +12,13 @@ module cdc_fifo_tb ();
     logic tb_is_almost_full;
 
     // read domain
+    parameter int c_READ_CLOCK_PERIOD = 10;
+    parameter int c_RELATIVE_PHASE = 0;
     logic tb_read_clock = 1'b0;
-    always #10 tb_read_clock = ~tb_read_clock;
+    initial begin // initial block neeed to introduce a phase
+        #(c_RELATIVE_PHASE);
+        forever #(c_READ_CLOCK_PERIOD / 2) tb_read_clock = ~tb_read_clock;
+    end
     logic tb_read_reset = 1'b1;
     logic tb_read_enable = 1'b0;
     logic [c_WIDTH-1:0] tb_read_data;
