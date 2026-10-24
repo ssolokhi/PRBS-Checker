@@ -26,6 +26,7 @@ module cdc_fifo_tb ();
 
     localparam c_WIDTH = 4;
     localparam c_DEPTH = 4;
+
     cdc_fifo #(.c_WIDTH(c_WIDTH), .c_DEPTH(c_DEPTH)) UUT (
         .i_write_clock(tb_write_clock),
         .i_write_reset(tb_write_reset),
@@ -41,6 +42,15 @@ module cdc_fifo_tb ();
         .o_is_empty(tb_is_empty),
         .o_is_almost_empty(tb_is_almost_empty)
     );
+
+    task automatic t_reset_both_clock_domains();
+        tb_write_reset <= 1'b0;
+        tb_read_reset <= 1'b0;
+        repeat (10) @(posedge tb_write_clock);
+        repeat (10) @(posedge tb_read_clock);
+        tb_write_reset <= 1'b1;
+        tb_read_reset <= 1'b1;
+    endtask
 
     // check that first in comes first out
     logic [c_WIDTH-1:0] q_expected_fifo_content [$]; // unbounded to allow overflow checks
@@ -74,6 +84,7 @@ module cdc_fifo_tb ();
     localparam c_N_TEST_WORDS = 100;
     localparam c_MAX_WRITE_CYCLES_TO_WAIT = 10;
     localparam c_MAX_READ_CYCLES_TO_WAIT = 10;
+
     task automatic t_parallel_write_and_read();
         fork // ensures execution of read and write in parallel threads
             repeat (c_N_TEST_WORDS) begin
@@ -116,16 +127,14 @@ module cdc_fifo_tb ();
         $dumpfile("cdc_fifo_tb.vcd");
         $dumpvars(0, cdc_fifo_tb);
 
-        // check write reset (active-low!) 
-        tb_write_reset <= 1'b0;
-        @(posedge tb_write_clock);
-        #c_WAIT_FOR_SIGNALS_TO_SETTLE;
-        tb_write_reset <= 1'b1;
-        @(posedge tb_write_clock);
+        t_reset_both_clock_domains();
 
-        for (int i = 0; i < c_DEPTH; ++i) t_write_word(c_WIDTH'(i));
+        // check that filling FIFO, then draining FIFO works
+        repeat (c_DEPTH) t_write_word(c_WIDTH'($urandom));
         repeat (c_DEPTH) t_read_word();
 
+        // check that FIFO ordering is obeyed when write and read 
+        // happen in parallel
         t_parallel_write_and_read();
         a_no_words_left: assert (stored_words == 0 && q_expected_fifo_content.size() == 0)
         else $error("%0t: Queue was not drained, %0d words stored, %0d words left in queue",
@@ -137,7 +146,7 @@ module cdc_fifo_tb ();
 
     // In case the UUT hangs and never reaches $finish
     initial begin
-        #10000;
+        #(c_N_TEST_WORDS * 1000);
         $error("ERROR: testbench timeout");
         $finish;
     end
