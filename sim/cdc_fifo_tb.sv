@@ -1,10 +1,6 @@
 `default_nettype none
 
 module cdc_fifo_tb ();
-    localparam c_WAIT_FOR_SIGNALS_TO_SETTLE = 1;
-    localparam c_WIDTH = 4;
-    localparam c_DEPTH = 4;
-
     //write domain
     logic tb_write_clock = 1'b0;
     always #5 tb_write_clock = ~tb_write_clock;
@@ -28,6 +24,8 @@ module cdc_fifo_tb ();
     logic tb_both_resets_released;
     assign tb_both_resets_released = tb_write_reset & tb_read_reset;
 
+    localparam c_WIDTH = 4;
+    localparam c_DEPTH = 4;
     cdc_fifo #(.c_WIDTH(c_WIDTH), .c_DEPTH(c_DEPTH)) UUT (
         .i_write_clock(tb_write_clock),
         .i_write_reset(tb_write_reset),
@@ -72,6 +70,22 @@ module cdc_fifo_tb ();
         a_data_order_respected: assert (tb_read_data == expected_data)
         else $error("%0t: expected to read %h, got %h instead", $time, expected_data, tb_read_data);
     endtask
+
+    localparam c_N_TEST_WORDS = 100;
+    localparam c_MAX_WRITE_CYCLES_TO_WAIT = 10;
+    localparam c_MAX_READ_CYCLES_TO_WAIT = 10;
+    task automatic t_parallel_write_and_read();
+        fork // ensures execution of read and write in parallel threads
+            repeat (c_N_TEST_WORDS) begin
+                repeat ($urandom_range(c_MAX_WRITE_CYCLES_TO_WAIT)) @(posedge tb_write_clock);
+                t_write_word(c_WIDTH'($urandom));
+            end
+            repeat (c_N_TEST_WORDS) begin
+                repeat ($urandom_range(c_MAX_READ_CYCLES_TO_WAIT)) @(posedge tb_read_clock);
+                t_read_word();
+            end
+        join
+    endtask
     // check that full flag is raised when FIFO is filled
     property p_no_overflow;
         @(posedge tb_write_clock) disable iff (!tb_both_resets_released)
@@ -97,6 +111,7 @@ module cdc_fifo_tb ();
 
     // check that resets completely remove all contents of the FIFO
 
+    localparam c_WAIT_FOR_SIGNALS_TO_SETTLE = 1;
     initial begin
         $dumpfile("cdc_fifo_tb.vcd");
         $dumpvars(0, cdc_fifo_tb);
@@ -110,6 +125,11 @@ module cdc_fifo_tb ();
 
         for (int i = 0; i < c_DEPTH; ++i) t_write_word(c_WIDTH'(i));
         repeat (c_DEPTH) t_read_word();
+
+        t_parallel_write_and_read();
+        a_no_words_left: assert (stored_words == 0 && q_expected_fifo_content.size() == 0)
+        else $error("%0t: Queue was not drained, %0d words stored, %0d words left in queue",
+            $time, stored_words, q_expected_fifo_content.size());
 
         $display("%0t: SUCCESS: all checks passed!", $time);
         $finish;
