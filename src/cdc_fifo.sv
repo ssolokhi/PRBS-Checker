@@ -78,7 +78,6 @@ module cdc_fifo #(
             read_address_gray_encoded_1_cycle_delay <= read_address_gray_encoded;
             read_address_gray_encoded_2_cycles_delay <= read_address_gray_encoded_1_cycle_delay;
         end
-
     end
 
     logic [c_DEPTH_CLOG2:0] read_address_binary_in_write_domain;

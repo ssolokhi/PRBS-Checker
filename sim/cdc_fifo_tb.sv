@@ -1,6 +1,7 @@
 `default_nettype none
 
 module cdc_fifo_tb ();
+    localparam c_WAIT_FOR_SIGNALS_TO_SETTLE = 1;
     //write domain
     parameter int c_WRITE_CLOCK_PERIOD = 10;
     logic tb_write_clock = 1'b0;
@@ -27,11 +28,11 @@ module cdc_fifo_tb ();
     logic tb_is_almost_empty;
 
 
-    logic tb_both_resets_released;
-    assign tb_both_resets_released = tb_write_reset & tb_read_reset;
+    logic tb_both_resets_deasserted;
+    assign tb_both_resets_deasserted = tb_write_reset & tb_read_reset;
 
     localparam c_WIDTH = 4;
-    localparam c_DEPTH = 4;
+    localparam c_DEPTH = 8;
 
     cdc_fifo #(.c_WIDTH(c_WIDTH), .c_DEPTH(c_DEPTH)) UUT (
         .i_write_clock(tb_write_clock),
@@ -52,8 +53,8 @@ module cdc_fifo_tb ();
     task automatic t_reset_both_clock_domains();
         tb_write_reset <= 1'b0;
         tb_read_reset <= 1'b0;
-        repeat (10) @(posedge tb_write_clock);
-        repeat (10) @(posedge tb_read_clock);
+        if (c_WRITE_CLOCK_PERIOD >= c_READ_CLOCK_PERIOD) repeat(2) @(posedge tb_write_clock);
+        else repeat(2) @(posedge tb_read_clock);
         tb_write_reset <= 1'b1;
         tb_read_reset <= 1'b1;
     endtask
@@ -63,10 +64,9 @@ module cdc_fifo_tb ();
     int unsigned stored_words = 0;
 
     task automatic t_write_word(input logic [c_WIDTH-1:0] i_data);
-        while (tb_is_full) @(posedge tb_write_clock); // wait for space in FIFO
         tb_write_data <= i_data;
         tb_write_enable <= 1'b1;
-        @(posedge tb_write_clock);
+        while (tb_is_full) @(posedge tb_write_clock); // wait for space in FIFO
         tb_write_enable <= 1'b0;
         q_expected_fifo_content.push_back(i_data);
         stored_words++;
@@ -74,15 +74,16 @@ module cdc_fifo_tb ();
 
     task automatic t_read_word();
         logic [c_WIDTH-1:0] expected_data;
-        while (tb_is_empty) @(posedge tb_read_clock); // wait for data in FIFO
         tb_read_enable <= 1'b1;
-        @(posedge tb_read_clock);
+        while (tb_is_empty) @(posedge tb_read_clock); // wait for data in FIFO
         tb_read_enable <= 1'b0;
+        #c_WAIT_FOR_SIGNALS_TO_SETTLE;
         a_queue_not_empty: assert (q_expected_fifo_content.size() > 0)
         else $error("%0t: DUT allowed reading, but model is empty", $time);
         expected_data = q_expected_fifo_content.pop_front();
         stored_words--;
         @(posedge tb_read_clock);
+        #c_WAIT_FOR_SIGNALS_TO_SETTLE;
         a_data_order_respected: assert (tb_read_data == expected_data)
         else $error("%0t: expected to read %h, got %h instead", $time, expected_data, tb_read_data);
     endtask
@@ -95,17 +96,20 @@ module cdc_fifo_tb ();
         fork // ensures execution of read and write in parallel threads
             repeat (c_N_TEST_WORDS) begin
                 repeat ($urandom_range(c_MAX_WRITE_CYCLES_TO_WAIT)) @(posedge tb_write_clock);
+                #c_WAIT_FOR_SIGNALS_TO_SETTLE;
                 t_write_word(c_WIDTH'($urandom));
             end
             repeat (c_N_TEST_WORDS) begin
                 repeat ($urandom_range(c_MAX_READ_CYCLES_TO_WAIT)) @(posedge tb_read_clock);
+                #c_WAIT_FOR_SIGNALS_TO_SETTLE;
                 t_read_word();
             end
         join
     endtask
+
     // check that full flag is raised when FIFO is filled
     property p_no_overflow;
-        @(posedge tb_write_clock) disable iff (!tb_both_resets_released)
+        @(posedge tb_write_clock) disable iff (!tb_both_resets_deasserted)
             (stored_words == c_DEPTH) |-> tb_is_full;
     endproperty
     a_no_overflow: assert property (p_no_overflow)
@@ -113,7 +117,7 @@ module cdc_fifo_tb ();
 
     // check that empty flag means FIFO is empty
     property p_no_underflow;
-        @(posedge tb_read_clock) disable iff (!tb_both_resets_released)
+        @(posedge tb_read_clock) disable iff (!tb_both_resets_deasserted)
             !tb_is_empty |-> (stored_words > 0);
     endproperty
     a_no_underflow: assert property (p_no_underflow)
@@ -121,14 +125,14 @@ module cdc_fifo_tb ();
 
     // check that user cannot write more words than c_DEPTH
     property p_fifo_capacity_never_exceeded;
-        @(posedge tb_write_clock) stored_words <= c_DEPTH;
+        @(posedge tb_write_clock) disable iff (!tb_both_resets_deasserted)
+        stored_words <= c_DEPTH;
     endproperty
     a_fifo_capacity_never_exceeded: assert property (p_fifo_capacity_never_exceeded)
     else $error("%0t: wrote more words to FIFO that its depth", $time);
 
     // check that resets completely remove all contents of the FIFO
 
-    localparam c_WAIT_FOR_SIGNALS_TO_SETTLE = 1;
     initial begin
         $dumpfile("cdc_fifo_tb.vcd");
         $dumpvars(0, cdc_fifo_tb);
@@ -142,6 +146,7 @@ module cdc_fifo_tb ();
         // check that FIFO ordering is obeyed when write and read 
         // happen in parallel
         t_parallel_write_and_read();
+        #c_WAIT_FOR_SIGNALS_TO_SETTLE;
         a_no_words_left: assert (stored_words == 0 && q_expected_fifo_content.size() == 0)
         else $error("%0t: Queue was not drained, %0d words stored, %0d words left in queue",
             $time, stored_words, q_expected_fifo_content.size());
