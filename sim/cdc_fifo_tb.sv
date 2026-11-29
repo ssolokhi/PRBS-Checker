@@ -103,13 +103,11 @@ module cdc_fifo_tb ();
                 repeat ($urandom_range(c_MAX_WRITE_CYCLES_TO_WAIT)) @(posedge tb_write_clock);
                 #c_WAIT_FOR_SIGNALS_TO_SETTLE;
                 t_write_word(c_WIDTH'($urandom));
-                $display("%0t: wrote word", $time);
             end
             repeat (c_N_TEST_WORDS) begin
                 repeat ($urandom_range(c_MAX_READ_CYCLES_TO_WAIT)) @(posedge tb_read_clock);
                 #c_WAIT_FOR_SIGNALS_TO_SETTLE;
                 t_read_word();
-                $display("%0t: read word", $time);
             end
         join
     endtask
@@ -138,10 +136,22 @@ module cdc_fifo_tb ();
     a_fifo_capacity_never_exceeded: assert property (p_fifo_capacity_never_exceeded)
     else $error("%0t: wrote more words to FIFO that its depth", $time);
 
+    // check that deasserting both resets clears the FIFO
+    property p_deasserting_both_resets_clears_fifo;
+        // since pointers hold an extra bit to distinguish empty\full case, 
+        // both tb_is empty = 1'b1 and tb_is_full = 1'b0 have hold
+        // ##[1:3] allow 2-cycle pointers to settle
+        @(posedge tb_write_clock) 
+        (!tb_both_resets_deasserted) |-> ##[1:3] (tb_is_empty && !tb_is_full);
+    endproperty
+    a_deasserting_both_resets_clears_fifo: assert property (p_deasserting_both_resets_clears_fifo)
+    else $error("%0t: Deasserting both resets did not clear FIFO", $time);
+
     initial begin
         $dumpfile("cdc_fifo_tb.vcd");
         $dumpvars(0, cdc_fifo_tb);
 
+        // check that reset clears FIFO
         t_reset_both_clock_domains();
 
         // check that filling FIFO, then draining FIFO works
