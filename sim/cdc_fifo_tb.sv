@@ -140,14 +140,18 @@ module cdc_fifo_tb ();
     property p_deasserting_both_resets_clears_fifo;
         // since pointers hold an extra bit to distinguish empty\full case, 
         // both tb_is empty = 1'b1 and tb_is_full = 1'b0 have hold
-        // ##[1:3] allow 2-cycle pointers to settle
+        // ##[1:3] allow 2-cycle pointers to settle for sure
         @(posedge tb_write_clock) 
         (!tb_both_resets_deasserted) |-> ##[1:3] (tb_is_empty && !tb_is_full);
     endproperty
     a_deasserting_both_resets_clears_fifo: assert property (p_deasserting_both_resets_clears_fifo)
     else $error("%0t: Deasserting both resets did not clear FIFO", $time);
 
+
+    int unsigned seed;
     initial begin
+        // supply seed to executable: ./VSimCdcFifo +verilator+seed+<SEED>
+        $display("Testbench seed is %d", $get_initial_random_seed());
         $dumpfile("cdc_fifo_tb.vcd");
         $dumpvars(0, cdc_fifo_tb);
 
