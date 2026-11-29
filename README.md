@@ -87,8 +87,12 @@ I try to follow the [lowRISC](https://github.com/lowRISC/style-guides/blob/maste
 
 ## ToDo
 
-1. Replace internal signal transfer with physical routing using I\O pins + cables
-2. Replace clock transfering with embedded clock
-3. Learn about 8b/10b encoding
-4. Separate transmitter and receiver into 2 FPGAs
-5. Add reading number of PRBS bits from JSON file using python
+- Replace internal signal transfer with physical routing using I\O pins + cables
+- Replace clock transfering with embedded clock
+- Learn about 8b/10b encoding
+- Separate transmitter and receiver into 2 FPGAs
+- Add reading number of PRBS bits from JSON file using python
+- Generate parallel LFSRs on both sides 
+- Add error counter to FSM
+- Add lock loss counter to FSM
+

@@ -18,7 +18,6 @@ module cdc_fifo #(
     input logic i_read_reset, // active-low
     input logic i_read_enable,
     output logic [c_WIDTH-1:0] o_read_data,
-    output logic o_read_ready,
     output logic o_is_empty,
     output logic o_is_almost_empty
     );
@@ -29,7 +28,7 @@ module cdc_fifo #(
     localparam logic [c_DEPTH_CLOG2:0] c_ALMOST_FULL_LEVEL_resized = (c_DEPTH_CLOG2 + 1)'(c_ALMOST_FULL_LEVEL);
     localparam logic [c_DEPTH_CLOG2:0] c_ALMOST_EMPTY_LEVEL_resized = (c_DEPTH_CLOG2 + 1)'(c_ALMOST_EMPTY_LEVEL);
 
-    logic [c_WIDTH-1:0] fifo [c_DEPTH-1:0]; // declare FIFO as an array of memory
+    logic [c_WIDTH-1:0] fifo [0:c_DEPTH-1]; // declare FIFO as an array of memory
     // these addresses are 1 bit wider than the address because the extra bit
     // (MSB) distinguishes full case from empty case: 
     // both have read_pointer == write pointer, so matching extra bit can
@@ -121,6 +120,5 @@ module cdc_fifo #(
     assign o_is_empty = (write_address_binary_in_read_domain == read_address_binary);
     assign o_is_almost_empty = ((write_address_binary_in_read_domain - read_address_binary) <= c_ALMOST_EMPTY_LEVEL_resized);
 
-    assign o_read_ready = !o_is_empty;
     assign o_read_data = fifo[read_address_binary[c_DEPTH_CLOG2-1:0]];
 endmodule
