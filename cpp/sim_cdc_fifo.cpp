@@ -4,7 +4,8 @@
 #include "VCdcFifoTb.h" // generated from verilating the SystemVeriolg file
 
 int main(int argc, char **argv) {
-    const int SIMULATION_TIME = 1000; 
+    const int N_TEST_WORDS = 100; 
+    const int SIMULATION_TIME = 1000 * N_TEST_WORDS; 
     const std::unique_ptr<VerilatedContext> verilatedContext{new VerilatedContext};
     verilatedContext->commandArgs(argc, argv);
     verilatedContext->traceEverOn(true);
