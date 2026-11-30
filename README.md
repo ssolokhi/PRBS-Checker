@@ -25,7 +25,7 @@ Currently, the PRBS pattern is sent via internal wiring at the same frequency as
 
 ## Clock-Domain Crossing (CDC)
 
-The CDC is taken care of using a *first in-first out* (FIFO) structure. The FIFO uses 2 inpedentent clock domains 
+The CDC is taken care of using a *first in-first out* (FIFO) structure, implemented with a first word fallthrough. The FIFO uses 2 inpedentent clock domains 
 for writing and reading.
 
 ### Gray Encoding
@@ -95,4 +95,6 @@ I try to follow the [lowRISC](https://github.com/lowRISC/style-guides/blob/maste
 - Generate parallel LFSRs on both sides 
 - Add error counter to FSM
 - Add lock loss counter to FSM
+- Use clocking blocks to avoid race conditions in testbenches
+- Consider using interface for FIFO testbench
 

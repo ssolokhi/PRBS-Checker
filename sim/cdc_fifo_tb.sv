@@ -3,6 +3,8 @@
 module cdc_fifo_tb ();
     localparam c_WIDTH = 4;
     localparam c_DEPTH = 8;
+    localparam c_ALMOST_FULL_LEVEL = 2;
+    localparam c_ALMOST_EMPTY_LEVEL = 2;
 
     localparam c_WAIT_FOR_SIGNALS_TO_SETTLE = 1;
     //write domain
@@ -33,7 +35,11 @@ module cdc_fifo_tb ();
     logic tb_both_resets_deasserted;
     assign tb_both_resets_deasserted = tb_write_reset & tb_read_reset;
 
-    cdc_fifo #(.c_WIDTH(c_WIDTH), .c_DEPTH(c_DEPTH)) UUT (
+    cdc_fifo #(.c_WIDTH(c_WIDTH), 
+        .c_DEPTH(c_DEPTH),
+        .c_ALMOST_FULL_LEVEL(c_ALMOST_FULL_LEVEL),
+        .c_ALMOST_EMPTY_LEVEL(c_ALMOST_EMPTY_LEVEL)
+    ) UUT (
         .i_write_clock(tb_write_clock),
         .i_write_reset(tb_write_reset),
         .i_write_enable(tb_write_enable),
@@ -112,21 +118,45 @@ module cdc_fifo_tb ();
         join
     endtask
 
-    // check that full flag is raised when FIFO is filled
-    property p_no_overflow;
+    // check that (almost) full flag is raised when FIFO is (almost) filled
+    property p_full_flag_raised_correctly;
         @(posedge tb_write_clock) disable iff (!tb_both_resets_deasserted)
             (stored_words == c_DEPTH) |-> tb_is_full;
     endproperty
-    a_no_overflow: assert property (p_no_overflow)
+    a_full_flag_raised_correctly: assert property (p_full_flag_raised_correctly)
     else $error("%0t: FIFO did not report full flag after being filled", $time);
 
-    // check that empty flag means FIFO is empty
-    property p_no_underflow;
+    property p_almost_full_flag_raised_correctly;
+        @(posedge tb_write_clock) disable iff (!tb_both_resets_deasserted)
+            (stored_words >= c_DEPTH - c_ALMOST_FULL_LEVEL) |-> tb_is_almost_full;
+    endproperty
+    a_almost_full_flag_raised_correctly: assert property (p_almost_full_flag_raised_correctly)
+    else $error("%0t: FIFO did not report almost full flag after being almost filled", $time);
+
+    int unsigned n_full_flag_seen = 0;
+    c_full_flag_seen: cover property (
+        @(posedge tb_write_clock) disable iff (!tb_both_resets_deasserted)
+        $rose((stored_words == c_DEPTH) && tb_is_full)) n_full_flag_seen++;
+
+    int unsigned n_empty_flag_seen = 0;
+    c_empty_flag_seen: cover property (
+        @(posedge tb_read_clock) disable iff (!tb_both_resets_deasserted)
+        $rose((stored_words == 0) && tb_is_empty)) n_empty_flag_seen++;
+
+    // check that (almost) empty flag is raised when FIFO is (almost) drained
+    property p_empty_flag_raised_correctly;
         @(posedge tb_read_clock) disable iff (!tb_both_resets_deasserted)
             (stored_words == 0) |-> tb_is_empty;
     endproperty
-    a_no_underflow: assert property (p_no_underflow)
+    a_empty_flag_raised_correctly: assert property (p_empty_flag_raised_correctly)
     else $error("%0t: FIFO did not report empty flag after being drained", $time);
+
+    property p_almost_empty_raised_correctly;
+        @(posedge tb_read_clock) disable iff (!tb_both_resets_deasserted)
+            (stored_words <= c_ALMOST_EMPTY_LEVEL) |-> tb_is_almost_empty;
+    endproperty
+    a_almost_empty_raised_correctly: assert property (p_almost_empty_raised_correctly)
+    else $error("%0t: FIFO did not report almost empty flag after being almost drained", $time);
 
     // check that user cannot write more words than c_DEPTH
     property p_fifo_capacity_never_exceeded;
@@ -170,13 +200,20 @@ module cdc_fifo_tb ();
         else $error("%0t: Queue was not drained, %0d words stored, %0d words left in queue",
             $time, stored_words, q_expected_fifo_content.size());
 
+        a_full_flag_seen: assert (n_full_flag_seen > 0)
+        else $error("%0t: full flag did not rise once", $time);
+        a_empty_flag_seen: assert (n_empty_flag_seen > 0)
+        else $error("%0t: empty flag did not rise once", $time);
+
         $display("%0t: SUCCESS: all checks passed!", $time);
         $finish;
     end
 
     // In case the UUT hangs and never reaches $finish
+
+    int longer_period = (c_WRITE_CLOCK_PERIOD >= c_READ_CLOCK_PERIOD) ? c_WRITE_CLOCK_PERIOD : c_READ_CLOCK_PERIOD;
     initial begin
-        #(c_N_TEST_WORDS * 1000);
+        #(c_N_TEST_WORDS * 100 * longer_period);
         $error("ERROR: testbench timeout");
         $finish;
     end
